@@ -30,5 +30,21 @@ pytest
 
 CI runs all of the above on every pull request (see `.github/workflows/ci.yml`).
 
+## LLM providers (`app/providers`)
+
+BYOK (bring your own API key) works for any vendor litellm supports, via an
+`ApiKeyCredential(api_key=...)` and a `vendor/model` string, e.g.:
+- `anthropic/claude-sonnet-5-5`
+- `openai/gpt-5`
+- `openrouter/<any model OpenRouter lists>`
+- `zai/glm-4.6` (Z.AI / Zhipu GLM)
+- `qwencloud/qwen-max` or `dashscope/qwen-max` (Qwen)
+
+BYOS (bring your own subscription) exists only for OpenAI today, via
+`SubscriptionCredential(provider="openai", access_token=...)` — see
+`app/subscriptions/openai_chatgpt.py`. Anthropic's terms forbid third-party
+use of Claude.ai/Claude Code subscription tokens, and Google has no
+equivalent for Gemini Advanced, so BYOK is the only option for those two.
+
 ## Mission Objective
 The goal of this project is to automate the creation of a standard Python project structure, verify GitHub connectivity, and ensure baseline code quality through automated checks — and to grow into a platform for building and coordinating multi-agent swarms. See [ROADMAP.md](ROADMAP.md) for the phased plan.
