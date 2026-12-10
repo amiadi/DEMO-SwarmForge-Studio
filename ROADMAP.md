@@ -30,15 +30,30 @@ SaaS platform for building and coordinating multi-agent swarms.
   `max_tool_rounds`. Tool calling only works through BYOK (litellm) today —
   the OpenAI BYOS Responses-API path (1a) doesn't parse tool calls yet.
 - 1c (done, self-hosted only — Ami's call, no Temporal Cloud for now): a
-  Temporal counterpart to the same pipeline (`app/durable/`), sharing the
-  same `AgentSpec` type as the LangGraph graph. Each agent call is a retried
-  Temporal activity (`activities.py`); the workflow (`workflows.py`) survives
-  a worker crash/restart. `docker-compose.temporal.yml` runs a local dev
-  Temporal server + UI; `app/durable/worker.py` is the worker entry point.
-  Still two separate implementations of the same pipeline shape (the
-  Temporal workflow doesn't call the LangGraph graph, and the Temporal path
-  has no tool-calling loop yet) — true convergence and real workflow
-  submission are the next slice.
+  Temporal counterpart to the same pipeline (`app/durable/`). Each agent's
+  turn is a retried Temporal activity (`activities.py`) that calls the same
+  `run_agent_turn` tool-calling loop the LangGraph path uses, so both
+  executors share one implementation of "run an agent, including its tool
+  calls." The workflow (`workflows.py`) survives a worker crash/restart.
+  `docker-compose.temporal.yml` runs a local dev Temporal server + UI;
+  `app/durable/worker.py` is the worker entry point.
+  - Workflow input describes agents as `SwarmAgentConfig` (name, model,
+    prompt, `tool_names`), not `AgentSpec` directly: Temporal has to
+    serialize workflow input, and a `ToolSpec`'s handler is a Python
+    callable that can't cross that boundary. The activity resolves each
+    name against a worker-local tool registry (`app/tools/registry.py`) —
+    register a tool there before starting the worker.
+  - Trade-off, stated plainly: a whole agent turn (every model call and
+    every tool call in it) runs inside one activity, so a failure partway
+    through a multi-round tool-calling turn retries the whole turn, not
+    just the failed round. Splitting each round into its own activity would
+    fix that at the cost of a more complex workflow — left for later if it
+    matters in practice.
+  - Still not fully "the same executor": the Temporal workflow doesn't call
+    the LangGraph graph itself, it's a separate implementation of the same
+    shape that now shares the tool-calling loop. Submitting and tracking
+    real workflow runs (a client, a task queue setup beyond the worker
+    script) is the next slice.
 
 ## Phase 2 — API / SaaS layer
 - HTTP API (FastAPI) wrapping the orchestration core

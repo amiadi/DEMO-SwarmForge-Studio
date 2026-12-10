@@ -56,9 +56,14 @@ completed steps. An agent with `tools` (`app/tools/`) runs a bounded
 tool-calling loop (`app/agents/turn.py`) — only over BYOK today, since the
 OpenAI BYOS provider doesn't parse tool calls yet.
 
-`app/durable` is the same pipeline shape, but each agent call runs as a
-retried Temporal activity and the run survives a worker crash/restart —
-self-hosted Temporal only (no Temporal Cloud). For local development:
+`app/durable` is the same pipeline shape, but each agent's turn (model
+calls and any tool calls, via the same `run_agent_turn` loop) runs as a
+retried Temporal activity, and the run survives a worker crash/restart —
+self-hosted Temporal only (no Temporal Cloud). Agents are described as
+`SwarmAgentConfig` (`tool_names`, not `ToolSpec`s — a tool's handler is a
+Python callable and can't cross Temporal's serialization boundary); call
+`app.tools.register_tool(...)` for each tool before starting the worker so
+the activity can resolve a name back to its handler. For local development:
 ```bash
 docker compose -f docker-compose.temporal.yml up   # Temporal server + UI on :8080
 python -m app.durable.worker                       # worker, reads TEMPORAL_ADDRESS (default localhost:7233)

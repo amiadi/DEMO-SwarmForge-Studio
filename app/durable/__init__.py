@@ -1,5 +1,6 @@
 from app.durable.workflows import (
     StepResult,
+    SwarmAgentConfig,
     SwarmWorkflow,
     SwarmWorkflowInput,
     SwarmWorkflowResult,
@@ -7,6 +8,7 @@ from app.durable.workflows import (
 
 __all__ = [
     "StepResult",
+    "SwarmAgentConfig",
     "SwarmWorkflow",
     "SwarmWorkflowInput",
     "SwarmWorkflowResult",

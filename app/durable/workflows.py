@@ -1,12 +1,19 @@
 """Temporal workflow for a durable multi-agent swarm run (Phase 1c).
 
 This is the Temporal-backed counterpart to app/agents/graph.py's in-process
-LangGraph pipeline: same sequential agent-handoff shape, but each agent
-call runs as a retried, durably-recorded activity, and the workflow itself
+LangGraph pipeline: same sequential agent-handoff shape (and the same
+run_agent_turn tool-calling loop, via the activity), but each agent's turn
+runs as a retried, durably-recorded activity, and the workflow itself
 survives a worker crash/restart (Temporal replays it from history).
 
 Targets a self-hosted Temporal server only (see docker-compose.temporal.yml
 and app/durable/worker.py) — Temporal Cloud is out of scope for now.
+
+`SwarmAgentConfig` (not `app.agents.spec.AgentSpec`) describes an agent here
+on purpose: Temporal must serialize workflow input, and `AgentSpec.tools`
+holds `ToolSpec`s whose `handler` is a Python callable — not serializable.
+`SwarmAgentConfig.tool_names` carries just the names; the activity resolves
+them against the worker's tool registry (see app/durable/activities.py).
 """
 
 from dataclasses import dataclass, field
@@ -16,11 +23,19 @@ from temporalio import workflow
 from temporalio.common import RetryPolicy
 
 with workflow.unsafe.imports_passed_through():
-    from app.agents.spec import AgentSpec
     from app.durable.activities import RunAgentStepInput, run_agent_step
 
 DEFAULT_RETRY_POLICY = RetryPolicy(maximum_attempts=3, initial_interval=timedelta(seconds=1))
 DEFAULT_ACTIVITY_TIMEOUT = timedelta(minutes=5)
+
+
+@dataclass
+class SwarmAgentConfig:
+    name: str
+    model: str
+    system_prompt: str
+    tool_names: list[str] = field(default_factory=list)
+    max_tool_rounds: int = 5
 
 
 @dataclass
@@ -32,7 +47,7 @@ class StepResult:
 @dataclass
 class SwarmWorkflowInput:
     task: str
-    agents: list[AgentSpec]
+    agents: list[SwarmAgentConfig]
     credential_kind: str  # "api_key" | "subscription"
     api_key: str | None = None
     subscription_provider: str | None = None
@@ -55,7 +70,7 @@ def _render_context(task: str, steps: list[StepResult]) -> str:
 
 @workflow.defn
 class SwarmWorkflow:
-    """Runs `input.agents` in order, one Temporal activity per agent.
+    """Runs `input.agents` in order, one Temporal activity per agent turn.
 
     Stops and returns with `error` set if any agent's activity exhausts its
     retries, keeping whatever steps already completed instead of losing
@@ -79,6 +94,8 @@ class SwarmWorkflow:
                 api_key=input.api_key,
                 subscription_provider=input.subscription_provider,
                 access_token=input.access_token,
+                tool_names=agent.tool_names,
+                max_tool_rounds=agent.max_tool_rounds,
             )
             try:
                 output = await workflow.execute_activity(

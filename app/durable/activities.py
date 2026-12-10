@@ -1,24 +1,36 @@
-"""Temporal activity wrapping one agent's LLM call.
+"""Temporal activity wrapping one agent's full turn (including tool calls).
 
 Wrapped as an activity (rather than called directly from workflow code) so
-a transient provider failure is retried by Temporal's own retry policy, and
-so the non-deterministic network call stays out of the workflow's replay
-history. `RunAgentStepInput` is a flat, JSON-serializable DTO rather than
-passing a `Credential` union directly, since Temporal's default data
-converter doesn't need to discriminate a Union to serialize it.
+a transient provider or tool failure is retried by Temporal's own retry
+policy, and so the non-deterministic network calls stay out of the
+workflow's replay history. `RunAgentStepInput` is a flat, JSON-serializable
+DTO: it carries `tool_names`, not `ToolSpec`s, since a ToolSpec's handler is
+a Python callable that can't cross the workflow/activity boundary — the
+activity resolves each name against the worker's local tool registry
+(app/tools/registry.py) instead.
+
+The whole tool-calling loop (every model call and every tool execution for
+this agent's turn) runs inside one activity invocation, reusing
+app.agents.turn.run_agent_turn — the same loop the LangGraph path uses. The
+trade-off: a failure partway through a multi-round tool-calling turn retries
+the entire turn from the start, not just the failed round. Splitting each
+model call and each tool call into its own activity would fix that at the
+cost of a much more complex workflow; left for a later pass if needed.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from temporalio import activity
 
+from app.agents.spec import AgentSpec
+from app.agents.turn import run_agent_turn
 from app.providers import (
     ApiKeyCredential,
     Credential,
-    LLMMessage,
     SubscriptionCredential,
     get_provider,
 )
+from app.tools import get_tool
 
 
 @dataclass
@@ -31,6 +43,8 @@ class RunAgentStepInput:
     api_key: str | None = None
     subscription_provider: str | None = None
     access_token: str | None = None
+    tool_names: list[str] = field(default_factory=list)
+    max_tool_rounds: int = 5
 
     def to_credential(self) -> Credential:
         if self.credential_kind == "api_key":
@@ -53,12 +67,11 @@ class RunAgentStepInput:
 async def run_agent_step(input: RunAgentStepInput) -> str:
     credential = input.to_credential()
     provider = get_provider(credential)
-    response = provider.complete(
+    agent = AgentSpec(
+        name=input.agent_name,
         model=input.model,
-        messages=[
-            LLMMessage(role="system", content=input.system_prompt),
-            LLMMessage(role="user", content=input.context),
-        ],
-        credential=credential,
+        system_prompt=input.system_prompt,
+        tools=tuple(get_tool(name) for name in input.tool_names),
+        max_tool_rounds=input.max_tool_rounds,
     )
-    return response.content
+    return run_agent_turn(provider, credential, agent, input.context)

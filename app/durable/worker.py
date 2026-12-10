@@ -6,6 +6,10 @@ Start a local server for development with:
 Then run this module (e.g. `python -m app.durable.worker`). Set
 TEMPORAL_ADDRESS to point at a different self-hosted server; there is no
 Temporal Cloud support here by design (see ROADMAP.md, Phase 1c).
+
+If any swarm run uses tools, call `app.tools.register_tool(...)` for each
+one before `main()` runs — a `SwarmAgentConfig.tool_names` entry the
+registry doesn't have raises when the activity tries to resolve it.
 """
 
 import asyncio
