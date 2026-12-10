@@ -1,4 +1,4 @@
-# DEMO-SwarmForge-Studio
+# SwarmForge-Studio
 
 This is a demonstration project for the SwarmForge Studio environment. It contains a simple Python "Hello World" application designed to validate project structure initialization and GitHub integration.
 
