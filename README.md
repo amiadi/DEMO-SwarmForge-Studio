@@ -9,17 +9,26 @@ This is a demonstration project for the SwarmForge Studio environment. It contai
 - `requirements.txt`: Lists Python dependencies.
 - `.gitignore`: Specifies files to be ignored by Git.
 
-## How to Run
+## Development
 
-To run the application:
+Install dev dependencies:
+```bash
+pip install -e ".[dev]"
+```
+
+Run the application:
 ```bash
 python app/main.py
 ```
 
-To run the tests:
+Run lint, type check, and tests:
 ```bash
-python -m unittest discover tests
+ruff check .
+mypy app
+pytest
 ```
 
+CI runs all of the above on every pull request (see `.github/workflows/ci.yml`).
+
 ## Mission Objective
-The goal of this project is to automate the creation of a standard Python project structure, verify GitHub connectivity, and ensure baseline code quality through automated checks.
+The goal of this project is to automate the creation of a standard Python project structure, verify GitHub connectivity, and ensure baseline code quality through automated checks — and to grow into a platform for building and coordinating multi-agent swarms. See [ROADMAP.md](ROADMAP.md) for the phased plan.
