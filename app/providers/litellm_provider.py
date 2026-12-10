@@ -1,3 +1,4 @@
+from app.providers.auth import ApiKeyCredential, Credential
 from app.providers.base import LLMMessage, LLMProvider, LLMResponse
 
 
@@ -12,10 +13,12 @@ class LiteLLMProvider(LLMProvider):
         self,
         model: str,
         messages: list[LLMMessage],
-        api_key: str,
+        credential: Credential,
         **kwargs: object,
     ) -> LLMResponse:
-        if not api_key:
+        if not isinstance(credential, ApiKeyCredential):
+            raise TypeError("LiteLLMProvider is BYOK-only: pass an ApiKeyCredential")
+        if not credential.api_key:
             raise ValueError("api_key is required: SwarmForge never stores or reuses keys")
 
         import litellm
@@ -23,7 +26,7 @@ class LiteLLMProvider(LLMProvider):
         response = litellm.completion(
             model=model,
             messages=[{"role": m.role, "content": m.content} for m in messages],
-            api_key=api_key,
+            api_key=credential.api_key,
             **kwargs,
         )
         return LLMResponse(

@@ -1,15 +1,25 @@
+from app.providers.auth import ApiKeyCredential, Credential, SubscriptionCredential
 from app.providers.base import LLMProvider
 from app.providers.litellm_provider import LiteLLMProvider
+from app.providers.openai_subscription_provider import OpenAISubscriptionProvider
 
 
-def get_provider(name: str = "litellm") -> LLMProvider:
-    """Returns the LLMProvider for `name`.
+def get_provider(credential: Credential) -> LLMProvider:
+    """Returns the LLMProvider that can use `credential`.
 
-    `litellm` is the default and only built-in provider: it already gives
-    BYOK access to every frontier LLM vendor (Anthropic, OpenAI, Google,
-    and more) through one interface, so adding a new vendor is a model
-    string, not a new provider class.
+    An ApiKeyCredential (BYOK) always routes through litellm, which already
+    covers every frontier vendor. A SubscriptionCredential (BYOS) routes to
+    that vendor's own subscription-inference provider; today that's only
+    OpenAI (see app/providers/openai_subscription_provider.py and
+    app/subscriptions/openai_chatgpt.py for why Anthropic/Google have none).
     """
-    if name == "litellm":
+    if isinstance(credential, ApiKeyCredential):
         return LiteLLMProvider()
-    raise ValueError(f"Unknown provider: {name!r}")
+    if isinstance(credential, SubscriptionCredential):
+        if credential.provider == "openai":
+            return OpenAISubscriptionProvider()
+        raise ValueError(
+            f"No bring-your-own-subscription provider for {credential.provider!r}; "
+            "use an ApiKeyCredential (BYOK) instead"
+        )
+    raise TypeError(f"Unknown credential type: {type(credential)!r}")

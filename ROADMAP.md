@@ -11,10 +11,18 @@ SaaS platform for building and coordinating multi-agent swarms.
 - CI (GitHub Actions): lint + type check + test on every PR
 
 ## Phase 1 — Agent orchestration core
-- Define the agent/task/swarm data model (agent, role, tool, message, run)
-- Orchestration engine: scheduling, hand-offs, retries, state persistence
-- Decide: build on an existing framework (e.g. LangGraph, CrewAI, AutoGen,
-  Temporal) vs. a custom engine — this is the single biggest architecture call
+- Decided: LangGraph (agent graph/logic) + Temporal (durable execution).
+- 1a (done): BYOK + BYOS LLM provider layer (`app/providers`). BYOK
+  (bring your own API key) routes through litellm, covering every frontier
+  vendor. BYOS (bring your own subscription) exists only for OpenAI, via its
+  documented "Sign in with ChatGPT" plan-usage OAuth flow
+  (`app/subscriptions/openai_chatgpt.py`) — Anthropic's terms forbid
+  third-party use of Claude.ai/Claude Code subscription tokens, and Google
+  has no equivalent for Gemini Advanced, so BYOK is the only option for
+  those two.
+- 1b: LangGraph agent graph built on the provider layer
+- 1c: Temporal durable execution integration (needs a hosting decision:
+  self-hosted Temporal vs. Temporal Cloud)
 
 ## Phase 2 — API / SaaS layer
 - HTTP API (FastAPI) wrapping the orchestration core

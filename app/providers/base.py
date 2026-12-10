@@ -1,6 +1,8 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
+from app.providers.auth import Credential
+
 
 @dataclass(frozen=True)
 class LLMMessage:
@@ -16,11 +18,11 @@ class LLMResponse:
 
 
 class LLMProvider(ABC):
-    """A frontier LLM provider, called with a caller-supplied (BYOK) API key.
+    """A frontier LLM provider, called with a caller-supplied credential.
 
-    No provider implementation may read an API key from the environment or
-    any stored credential: the key always comes from the caller, per call,
-    so each user's own subscription key is what gets billed and used.
+    No provider implementation may read a credential from the environment
+    or any stored secret: it always comes from the caller, per call, so
+    each user's own key or subscription is what gets used and billed.
     """
 
     @abstractmethod
@@ -28,7 +30,7 @@ class LLMProvider(ABC):
         self,
         model: str,
         messages: list[LLMMessage],
-        api_key: str,
+        credential: Credential,
         **kwargs: object,
     ) -> LLMResponse:
         """Send a chat completion request and return the provider's response."""
