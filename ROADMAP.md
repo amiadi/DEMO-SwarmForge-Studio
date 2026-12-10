@@ -20,7 +20,10 @@ SaaS platform for building and coordinating multi-agent swarms.
   third-party use of Claude.ai/Claude Code subscription tokens, and Google
   has no equivalent for Gemini Advanced, so BYOK is the only option for
   those two.
-- 1b: LangGraph agent graph built on the provider layer
+- 1b (done): minimal planner -> worker LangGraph agent graph
+  (`app/agents/graph.py`) proving the orchestration pattern: a
+  `StateGraph` whose nodes call the Phase 1a provider layer. Small on
+  purpose — no tool calls or branching yet, just the integration shape.
 - 1c: Temporal durable execution integration (needs a hosting decision:
   self-hosted Temporal vs. Temporal Cloud)
 
