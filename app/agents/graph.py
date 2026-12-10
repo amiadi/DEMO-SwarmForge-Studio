@@ -17,7 +17,8 @@ from langgraph.graph.state import CompiledStateGraph
 from app.agents.context import render_context
 from app.agents.spec import AgentSpec
 from app.agents.state import StepResult, SwarmState
-from app.providers import Credential, LLMMessage, LLMProvider, get_provider
+from app.agents.turn import run_agent_turn
+from app.providers import Credential, LLMProvider, get_provider
 
 logger = logging.getLogger(__name__)
 
@@ -63,22 +64,15 @@ def _make_node(
     def node(state: SwarmState) -> dict[str, object]:
         context = render_context(state["task"], state["steps"])
         try:
-            response = provider.complete(
-                model=agent.model,
-                messages=[
-                    LLMMessage(role="system", content=agent.system_prompt),
-                    LLMMessage(role="user", content=context),
-                ],
-                credential=credential,
-            )
-        except Exception as exc:  # any vendor's provider can raise its own error type
+            output = run_agent_turn(provider, credential, agent, context)
+        except Exception as exc:  # any vendor's provider, or a tool, can raise
             logger.exception("agent %r failed", agent.name)
             return {"error": f"{agent.name}: {exc}"}
 
-        step: StepResult = {"agent": agent.name, "output": response.content}
+        step: StepResult = {"agent": agent.name, "output": output}
         update: dict[str, object] = {"steps": [*state["steps"], step]}
         if is_last:
-            update["result"] = response.content
+            update["result"] = output
         return update
 
     return node

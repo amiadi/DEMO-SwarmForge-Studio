@@ -24,15 +24,21 @@ SaaS platform for building and coordinating multi-agent swarms.
   `app/agents/spec.py`). Any number of `AgentSpec`s run in sequence, each
   seeing the task plus every prior agent's output; a failed agent call
   stops the run with `error` set instead of crashing and losing the steps
-  already done. Still no tool calls or branching/loops — that's next.
+  already done. Each agent can carry its own `tools` (`app/tools/`,
+  `app/agents/turn.py`): a bounded tool-calling loop runs the model, executes
+  any tool calls it requests, and feeds the results back, up to
+  `max_tool_rounds`. Tool calling only works through BYOK (litellm) today —
+  the OpenAI BYOS Responses-API path (1a) doesn't parse tool calls yet.
 - 1c (done, self-hosted only — Ami's call, no Temporal Cloud for now): a
-  Temporal counterpart to the same pipeline (`app/durable/`). Each agent
-  call is a retried Temporal activity (`activities.py`); the workflow
-  (`workflows.py`) survives a worker crash/restart. `docker-compose.temporal.yml`
-  runs a local dev Temporal server + UI; `app/durable/worker.py` is the
-  worker entry point. Not yet wired to the LangGraph graph or to anything
-  that submits real workflow runs — that's the next slice, along with
-  tool calls for both the in-process and Temporal-backed paths.
+  Temporal counterpart to the same pipeline (`app/durable/`), sharing the
+  same `AgentSpec` type as the LangGraph graph. Each agent call is a retried
+  Temporal activity (`activities.py`); the workflow (`workflows.py`) survives
+  a worker crash/restart. `docker-compose.temporal.yml` runs a local dev
+  Temporal server + UI; `app/durable/worker.py` is the worker entry point.
+  Still two separate implementations of the same pipeline shape (the
+  Temporal workflow doesn't call the LangGraph graph, and the Temporal path
+  has no tool-calling loop yet) — true convergence and real workflow
+  submission are the next slice.
 
 ## Phase 2 — API / SaaS layer
 - HTTP API (FastAPI) wrapping the orchestration core

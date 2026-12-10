@@ -49,9 +49,12 @@ equivalent for Gemini Advanced, so BYOK is the only option for those two.
 ## Agent orchestration (`app/agents`, `app/durable`)
 
 `app/agents/graph.py` runs a configurable sequence of `AgentSpec`s
-(name/model/system_prompt) as a LangGraph `StateGraph`, in-process. Each
-agent sees the task plus every prior agent's output; a failed call stops
-the run with `error` set rather than crashing and losing completed steps.
+(name/model/system_prompt, optional `tools`) as a LangGraph `StateGraph`,
+in-process. Each agent sees the task plus every prior agent's output; a
+failed call stops the run with `error` set rather than crashing and losing
+completed steps. An agent with `tools` (`app/tools/`) runs a bounded
+tool-calling loop (`app/agents/turn.py`) — only over BYOK today, since the
+OpenAI BYOS provider doesn't parse tool calls yet.
 
 `app/durable` is the same pipeline shape, but each agent call runs as a
 retried Temporal activity and the run survives a worker crash/restart —

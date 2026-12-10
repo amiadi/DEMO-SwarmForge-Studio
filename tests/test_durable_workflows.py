@@ -7,7 +7,8 @@ sandbox's network policy; it should work fine wherever outbound internet
 access to temporal.download is allowed, e.g. most CI runners).
 """
 
-from app.durable.workflows import AgentStepSpec, StepResult, SwarmWorkflowResult, _render_context
+from app.agents.spec import AgentSpec
+from app.durable.workflows import StepResult, SwarmWorkflowResult, _render_context
 
 
 def test_render_context_includes_task_only_with_no_steps():
@@ -30,8 +31,8 @@ def test_swarm_workflow_result_defaults():
     assert result.error is None
 
 
-def test_agent_step_spec_is_a_plain_dataclass():
-    spec = AgentStepSpec(name="planner", model="m", system_prompt="s")
+def test_workflow_reuses_the_shared_agent_spec():
+    spec = AgentSpec(name="planner", model="m", system_prompt="s")
     assert spec.name == "planner"
     assert spec.model == "m"
     assert spec.system_prompt == "s"

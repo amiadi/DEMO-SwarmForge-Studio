@@ -1,5 +1,5 @@
 from app.providers.auth import ApiKeyCredential, Credential, SubscriptionCredential
-from app.providers.base import LLMMessage, LLMProvider, LLMResponse
+from app.providers.base import LLMMessage, LLMProvider, LLMResponse, ToolCall
 from app.providers.factory import get_provider
 
 __all__ = [
@@ -9,5 +9,6 @@ __all__ = [
     "LLMProvider",
     "LLMResponse",
     "SubscriptionCredential",
+    "ToolCall",
     "get_provider",
 ]

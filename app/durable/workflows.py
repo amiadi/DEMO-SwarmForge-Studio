@@ -16,17 +16,11 @@ from temporalio import workflow
 from temporalio.common import RetryPolicy
 
 with workflow.unsafe.imports_passed_through():
+    from app.agents.spec import AgentSpec
     from app.durable.activities import RunAgentStepInput, run_agent_step
 
 DEFAULT_RETRY_POLICY = RetryPolicy(maximum_attempts=3, initial_interval=timedelta(seconds=1))
 DEFAULT_ACTIVITY_TIMEOUT = timedelta(minutes=5)
-
-
-@dataclass
-class AgentStepSpec:
-    name: str
-    model: str
-    system_prompt: str
 
 
 @dataclass
@@ -38,7 +32,7 @@ class StepResult:
 @dataclass
 class SwarmWorkflowInput:
     task: str
-    agents: list[AgentStepSpec]
+    agents: list[AgentSpec]
     credential_kind: str  # "api_key" | "subscription"
     api_key: str | None = None
     subscription_provider: str | None = None
