@@ -1,0 +1,77 @@
+"""Temporal activity wrapping one agent's full turn (including tool calls).
+
+Wrapped as an activity (rather than called directly from workflow code) so
+a transient provider or tool failure is retried by Temporal's own retry
+policy, and so the non-deterministic network calls stay out of the
+workflow's replay history. `RunAgentStepInput` is a flat, JSON-serializable
+DTO: it carries `tool_names`, not `ToolSpec`s, since a ToolSpec's handler is
+a Python callable that can't cross the workflow/activity boundary — the
+activity resolves each name against the worker's local tool registry
+(app/tools/registry.py) instead.
+
+The whole tool-calling loop (every model call and every tool execution for
+this agent's turn) runs inside one activity invocation, reusing
+app.agents.turn.run_agent_turn — the same loop the LangGraph path uses. The
+trade-off: a failure partway through a multi-round tool-calling turn retries
+the entire turn from the start, not just the failed round. Splitting each
+model call and each tool call into its own activity would fix that at the
+cost of a much more complex workflow; left for a later pass if needed.
+"""
+
+from dataclasses import dataclass, field
+
+from temporalio import activity
+
+from app.agents.spec import AgentSpec
+from app.agents.turn import run_agent_turn
+from app.providers import (
+    ApiKeyCredential,
+    Credential,
+    SubscriptionCredential,
+    get_provider,
+)
+from app.tools import get_tool
+
+
+@dataclass
+class RunAgentStepInput:
+    agent_name: str
+    model: str
+    system_prompt: str
+    context: str
+    credential_kind: str  # "api_key" | "subscription"
+    api_key: str | None = None
+    subscription_provider: str | None = None
+    access_token: str | None = None
+    tool_names: list[str] = field(default_factory=list)
+    max_tool_rounds: int = 5
+
+    def to_credential(self) -> Credential:
+        if self.credential_kind == "api_key":
+            if not self.api_key:
+                raise ValueError("api_key is required when credential_kind='api_key'")
+            return ApiKeyCredential(api_key=self.api_key)
+        if self.credential_kind == "subscription":
+            if not self.subscription_provider or not self.access_token:
+                raise ValueError(
+                    "subscription_provider and access_token are required "
+                    "when credential_kind='subscription'"
+                )
+            return SubscriptionCredential(
+                provider=self.subscription_provider, access_token=self.access_token
+            )
+        raise ValueError(f"Unknown credential_kind: {self.credential_kind!r}")
+
+
+@activity.defn
+async def run_agent_step(input: RunAgentStepInput) -> str:
+    credential = input.to_credential()
+    provider = get_provider(credential)
+    agent = AgentSpec(
+        name=input.agent_name,
+        model=input.model,
+        system_prompt=input.system_prompt,
+        tools=tuple(get_tool(name) for name in input.tool_names),
+        max_tool_rounds=input.max_tool_rounds,
+    )
+    return run_agent_turn(provider, credential, agent, input.context)

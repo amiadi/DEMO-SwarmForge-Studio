@@ -46,6 +46,7 @@ def test_litellm_rejects_subscription_credential():
 def test_litellm_complete_passes_caller_key_and_returns_response(mock_completion):
     mock_message = MagicMock()
     mock_message.content = "hello back"
+    mock_message.tool_calls = None
     mock_choice = MagicMock()
     mock_choice.message = mock_message
     mock_response = MagicMock()
@@ -89,6 +90,7 @@ def test_litellm_resolves_openrouter_glm_qwen_model_strings(model, expected_lite
 def test_litellm_complete_works_for_openrouter_model_string(mock_completion):
     mock_message = MagicMock()
     mock_message.content = "hi from openrouter"
+    mock_message.tool_calls = None
     mock_choice = MagicMock()
     mock_choice.message = mock_message
     mock_response = MagicMock()
@@ -107,3 +109,86 @@ def test_litellm_complete_works_for_openrouter_model_string(mock_completion):
     _, call_kwargs = mock_completion.call_args
     assert call_kwargs["model"] == "openrouter/qwen/qwen3-max"
     assert call_kwargs["api_key"] == "or-key"
+
+
+@patch("litellm.completion")
+def test_litellm_complete_parses_tool_calls(mock_completion):
+    mock_function = MagicMock()
+    mock_function.name = "get_weather"
+    mock_function.arguments = '{"city": "Tel Aviv"}'
+    mock_tool_call = MagicMock()
+    mock_tool_call.id = "call_1"
+    mock_tool_call.function = mock_function
+
+    mock_message = MagicMock()
+    mock_message.content = None
+    mock_message.tool_calls = [mock_tool_call]
+    mock_choice = MagicMock()
+    mock_choice.message = mock_message
+    mock_response = MagicMock()
+    mock_response.choices = [mock_choice]
+    mock_response.model_dump.return_value = {"ok": True}
+    mock_completion.return_value = mock_response
+
+    provider = get_provider(ApiKeyCredential(api_key="k"))
+    result = provider.complete(
+        model="openai/gpt-5",
+        messages=[LLMMessage(role="user", content="what's the weather in Tel Aviv?")],
+        credential=ApiKeyCredential(api_key="k"),
+        tools=[{"type": "function", "function": {"name": "get_weather"}}],
+    )
+
+    assert result.content == ""  # None content normalized to ""
+    assert len(result.tool_calls) == 1
+    assert result.tool_calls[0].id == "call_1"
+    assert result.tool_calls[0].name == "get_weather"
+    assert result.tool_calls[0].arguments == {"city": "Tel Aviv"}
+
+    _, call_kwargs = mock_completion.call_args
+    assert call_kwargs["tools"] == [{"type": "function", "function": {"name": "get_weather"}}]
+
+
+@patch("litellm.completion")
+def test_litellm_complete_sends_tool_result_and_assistant_tool_calls(mock_completion):
+    from app.providers import ToolCall
+
+    mock_message = MagicMock()
+    mock_message.content = "done"
+    mock_message.tool_calls = None
+    mock_choice = MagicMock()
+    mock_choice.message = mock_message
+    mock_response = MagicMock()
+    mock_response.choices = [mock_choice]
+    mock_response.model_dump.return_value = {"ok": True}
+    mock_completion.return_value = mock_response
+
+    provider = get_provider(ApiKeyCredential(api_key="k"))
+    provider.complete(
+        model="openai/gpt-5",
+        messages=[
+            LLMMessage(role="user", content="what's the weather?"),
+            LLMMessage(
+                role="assistant",
+                content="",
+                tool_calls=(ToolCall(id="call_1", name="get_weather", arguments={"city": "TLV"}),),
+            ),
+            LLMMessage(role="tool", content="sunny", tool_call_id="call_1", name="get_weather"),
+        ],
+        credential=ApiKeyCredential(api_key="k"),
+    )
+
+    _, call_kwargs = mock_completion.call_args
+    sent_messages = call_kwargs["messages"]
+    assert sent_messages[1]["tool_calls"] == [
+        {
+            "id": "call_1",
+            "type": "function",
+            "function": {"name": "get_weather", "arguments": '{"city": "TLV"}'},
+        }
+    ]
+    assert sent_messages[2] == {
+        "role": "tool",
+        "content": "sunny",
+        "tool_call_id": "call_1",
+        "name": "get_weather",
+    }

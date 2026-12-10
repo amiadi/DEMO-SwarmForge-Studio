@@ -1,5 +1,7 @@
+import json
+
 from app.providers.auth import ApiKeyCredential, Credential
-from app.providers.base import LLMMessage, LLMProvider, LLMResponse
+from app.providers.base import LLMMessage, LLMProvider, LLMResponse, ToolCall
 
 
 class LiteLLMProvider(LLMProvider):
@@ -25,12 +27,43 @@ class LiteLLMProvider(LLMProvider):
 
         response = litellm.completion(
             model=model,
-            messages=[{"role": m.role, "content": m.content} for m in messages],
+            messages=[_to_litellm_message(m) for m in messages],
             api_key=credential.api_key,
             **kwargs,
         )
+        message = response.choices[0].message
         return LLMResponse(
-            content=response.choices[0].message.content,
+            content=message.content or "",
             model=model,
             raw=response.model_dump() if hasattr(response, "model_dump") else dict(response),
+            tool_calls=_parse_tool_calls(message),
         )
+
+
+def _to_litellm_message(message: LLMMessage) -> dict:
+    payload: dict = {"role": message.role, "content": message.content}
+    if message.tool_call_id is not None:
+        payload["tool_call_id"] = message.tool_call_id
+    if message.name is not None:
+        payload["name"] = message.name
+    if message.tool_calls:
+        payload["tool_calls"] = [
+            {
+                "id": call.id,
+                "type": "function",
+                "function": {"name": call.name, "arguments": json.dumps(call.arguments)},
+            }
+            for call in message.tool_calls
+        ]
+    return payload
+
+
+def _parse_tool_calls(message: object) -> tuple[ToolCall, ...]:
+    raw_tool_calls = getattr(message, "tool_calls", None) or []
+    tool_calls = []
+    for call in raw_tool_calls:
+        arguments = call.function.arguments
+        if isinstance(arguments, str):
+            arguments = json.loads(arguments) if arguments else {}
+        tool_calls.append(ToolCall(id=call.id, name=call.function.name, arguments=arguments))
+    return tuple(tool_calls)

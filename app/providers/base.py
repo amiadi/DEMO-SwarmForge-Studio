@@ -1,13 +1,30 @@
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from app.providers.auth import Credential
+
+
+@dataclass(frozen=True)
+class ToolCall:
+    """One tool/function call the model asked for, in its response."""
+
+    id: str
+    name: str
+    arguments: dict
 
 
 @dataclass(frozen=True)
 class LLMMessage:
     role: str
     content: str
+    # Set on a role="tool" message: which tool call this is the result of.
+    tool_call_id: str | None = None
+    # Set on a role="tool" message: the tool's name, for providers that want it.
+    name: str | None = None
+    # Set on a role="assistant" message that called tools, so a follow-up
+    # request can correctly replay "the model asked for these tool calls"
+    # before the matching role="tool" result messages.
+    tool_calls: tuple[ToolCall, ...] = field(default_factory=tuple)
 
 
 @dataclass(frozen=True)
@@ -15,6 +32,7 @@ class LLMResponse:
     content: str
     model: str
     raw: dict
+    tool_calls: tuple[ToolCall, ...] = field(default_factory=tuple)
 
 
 class LLMProvider(ABC):
@@ -33,4 +51,9 @@ class LLMProvider(ABC):
         credential: Credential,
         **kwargs: object,
     ) -> LLMResponse:
-        """Send a chat completion request and return the provider's response."""
+        """Send a chat completion request and return the provider's response.
+
+        Pass `tools=[...]` (OpenAI function-calling schema — see
+        app/tools/base.py's `to_openai_schema`) via kwargs to enable tool
+        calls; a response that calls a tool sets `LLMResponse.tool_calls`.
+        """

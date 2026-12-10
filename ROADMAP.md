@@ -20,9 +20,40 @@ SaaS platform for building and coordinating multi-agent swarms.
   third-party use of Claude.ai/Claude Code subscription tokens, and Google
   has no equivalent for Gemini Advanced, so BYOK is the only option for
   those two.
-- 1b: LangGraph agent graph built on the provider layer
-- 1c: Temporal durable execution integration (needs a hosting decision:
-  self-hosted Temporal vs. Temporal Cloud)
+- 1b (done): configurable N-agent LangGraph pipeline (`app/agents/graph.py`,
+  `app/agents/spec.py`). Any number of `AgentSpec`s run in sequence, each
+  seeing the task plus every prior agent's output; a failed agent call
+  stops the run with `error` set instead of crashing and losing the steps
+  already done. Each agent can carry its own `tools` (`app/tools/`,
+  `app/agents/turn.py`): a bounded tool-calling loop runs the model, executes
+  any tool calls it requests, and feeds the results back, up to
+  `max_tool_rounds`. Tool calling only works through BYOK (litellm) today —
+  the OpenAI BYOS Responses-API path (1a) doesn't parse tool calls yet.
+- 1c (done, self-hosted only — Ami's call, no Temporal Cloud for now): a
+  Temporal counterpart to the same pipeline (`app/durable/`). Each agent's
+  turn is a retried Temporal activity (`activities.py`) that calls the same
+  `run_agent_turn` tool-calling loop the LangGraph path uses, so both
+  executors share one implementation of "run an agent, including its tool
+  calls." The workflow (`workflows.py`) survives a worker crash/restart.
+  `docker-compose.temporal.yml` runs a local dev Temporal server + UI;
+  `app/durable/worker.py` is the worker entry point.
+  - Workflow input describes agents as `SwarmAgentConfig` (name, model,
+    prompt, `tool_names`), not `AgentSpec` directly: Temporal has to
+    serialize workflow input, and a `ToolSpec`'s handler is a Python
+    callable that can't cross that boundary. The activity resolves each
+    name against a worker-local tool registry (`app/tools/registry.py`) —
+    register a tool there before starting the worker.
+  - Trade-off, stated plainly: a whole agent turn (every model call and
+    every tool call in it) runs inside one activity, so a failure partway
+    through a multi-round tool-calling turn retries the whole turn, not
+    just the failed round. Splitting each round into its own activity would
+    fix that at the cost of a more complex workflow — left for later if it
+    matters in practice.
+  - Still not fully "the same executor": the Temporal workflow doesn't call
+    the LangGraph graph itself, it's a separate implementation of the same
+    shape that now shares the tool-calling loop. Submitting and tracking
+    real workflow runs (a client, a task queue setup beyond the worker
+    script) is the next slice.
 
 ## Phase 2 — API / SaaS layer
 - HTTP API (FastAPI) wrapping the orchestration core
