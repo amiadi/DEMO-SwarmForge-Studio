@@ -1,11 +1,12 @@
-import unittest
-import sys
 import os
+import sys
+import unittest
 
 # Adjusting path to ensure 'app' is importable
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 from app.main import get_hello_message
+
 
 class TestMain(unittest.TestCase):
     def test_get_hello_message(self):
