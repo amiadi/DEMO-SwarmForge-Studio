@@ -46,5 +46,20 @@ BYOS (bring your own subscription) exists only for OpenAI today, via
 use of Claude.ai/Claude Code subscription tokens, and Google has no
 equivalent for Gemini Advanced, so BYOK is the only option for those two.
 
+## Agent orchestration (`app/agents`, `app/durable`)
+
+`app/agents/graph.py` runs a configurable sequence of `AgentSpec`s
+(name/model/system_prompt) as a LangGraph `StateGraph`, in-process. Each
+agent sees the task plus every prior agent's output; a failed call stops
+the run with `error` set rather than crashing and losing completed steps.
+
+`app/durable` is the same pipeline shape, but each agent call runs as a
+retried Temporal activity and the run survives a worker crash/restart —
+self-hosted Temporal only (no Temporal Cloud). For local development:
+```bash
+docker compose -f docker-compose.temporal.yml up   # Temporal server + UI on :8080
+python -m app.durable.worker                       # worker, reads TEMPORAL_ADDRESS (default localhost:7233)
+```
+
 ## Mission Objective
 The goal of this project is to automate the creation of a standard Python project structure, verify GitHub connectivity, and ensure baseline code quality through automated checks — and to grow into a platform for building and coordinating multi-agent swarms. See [ROADMAP.md](ROADMAP.md) for the phased plan.

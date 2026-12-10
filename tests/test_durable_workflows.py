@@ -1,0 +1,37 @@
+"""Unit tests for the pure, Temporal-independent parts of the swarm
+workflow. The @workflow.defn class itself (SwarmWorkflow.run) can only run
+inside Temporal's workflow sandbox against a server or the time-skipping
+test environment — see the note in the PR description about why that isn't
+exercised in this CI (the test-server binary download is blocked by this
+sandbox's network policy; it should work fine wherever outbound internet
+access to temporal.download is allowed, e.g. most CI runners).
+"""
+
+from app.durable.workflows import AgentStepSpec, StepResult, SwarmWorkflowResult, _render_context
+
+
+def test_render_context_includes_task_only_with_no_steps():
+    assert _render_context("do the thing", []) == "Task: do the thing"
+
+
+def test_render_context_includes_prior_steps_in_order():
+    steps = [StepResult(agent="a1", output="out1"), StepResult(agent="a2", output="out2")]
+    context = _render_context("ship it", steps)
+    assert context.startswith("Task: ship it")
+    assert context.index("out1") < context.index("out2")
+    assert "[a1]" in context
+    assert "[a2]" in context
+
+
+def test_swarm_workflow_result_defaults():
+    result = SwarmWorkflowResult()
+    assert result.steps == []
+    assert result.result == ""
+    assert result.error is None
+
+
+def test_agent_step_spec_is_a_plain_dataclass():
+    spec = AgentStepSpec(name="planner", model="m", system_prompt="s")
+    assert spec.name == "planner"
+    assert spec.model == "m"
+    assert spec.system_prompt == "s"

@@ -20,12 +20,19 @@ SaaS platform for building and coordinating multi-agent swarms.
   third-party use of Claude.ai/Claude Code subscription tokens, and Google
   has no equivalent for Gemini Advanced, so BYOK is the only option for
   those two.
-- 1b (done): minimal planner -> worker LangGraph agent graph
-  (`app/agents/graph.py`) proving the orchestration pattern: a
-  `StateGraph` whose nodes call the Phase 1a provider layer. Small on
-  purpose — no tool calls or branching yet, just the integration shape.
-- 1c: Temporal durable execution integration (needs a hosting decision:
-  self-hosted Temporal vs. Temporal Cloud)
+- 1b (done): configurable N-agent LangGraph pipeline (`app/agents/graph.py`,
+  `app/agents/spec.py`). Any number of `AgentSpec`s run in sequence, each
+  seeing the task plus every prior agent's output; a failed agent call
+  stops the run with `error` set instead of crashing and losing the steps
+  already done. Still no tool calls or branching/loops — that's next.
+- 1c (done, self-hosted only — Ami's call, no Temporal Cloud for now): a
+  Temporal counterpart to the same pipeline (`app/durable/`). Each agent
+  call is a retried Temporal activity (`activities.py`); the workflow
+  (`workflows.py`) survives a worker crash/restart. `docker-compose.temporal.yml`
+  runs a local dev Temporal server + UI; `app/durable/worker.py` is the
+  worker entry point. Not yet wired to the LangGraph graph or to anything
+  that submits real workflow runs — that's the next slice, along with
+  tool calls for both the in-process and Temporal-backed paths.
 
 ## Phase 2 — API / SaaS layer
 - HTTP API (FastAPI) wrapping the orchestration core
